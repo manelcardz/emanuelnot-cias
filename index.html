@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Emanuel Notícias</title>
+  <meta name="description" content="Portal de notícias simples com notas salvas em LocalStorage e modo admin para inspeção." />
+  <!-- Tailwind CSS via CDN (ideal para GitHub Pages) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    /* Scrollbar suave (desktop) */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+
+    /* Editor simples (auto-resize) */
+    textarea { resize: vertical; min-height: 120px; }
+
+    /* Marca d'água para cards vazios */
+    .empty:before { content: "Sem publicações ainda"; color: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+  <!-- Navbar -->
+  <header class="sticky top-0 z-40 backdrop-blur bg-white/70 border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 grid place-items-center text-white font-bold">PN</div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">Emanuel Notícias</h1>
+          <p class="text-xs text-slate-500 -mt-0.5">Fique à vontade para publicar sua nota.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="exportBtn" class="hidden md:inline-flex px-3 py-2 rounded-xl border border-slate-200 hover:border-slate-300 text-sm" title="Exportar dados">Exportar</button>
+        <button id="importBtn" class="hidden md:inline-flex px-3 py-2 rounded-xl border border-slate-200 hover:border-slate-300 text-sm" title="Importar dados">Importar</button>
+        <button id="loginBtn" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm hover:bg-black">Entrar (Admin)</button>
+        <button id="logoutBtn" class="hidden px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-sm hover:bg-slate-200">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero / Chamada -->
+  <section class="max-w-6xl mx-auto px-4 pt-8">
+    <div class="grid md:grid-cols-2 gap-6 items-stretch">
+      <div class="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm">
+        <h2 class="text-lg font-semibold mb-2">Escreva sua nota</h2>
+        <p class="text-sm text-slate-600 mb-4">Publicações são salvas apenas no navegador (simulação de banco). Admin consegue inspecionar/editar pelo login.</p>
+        <form id="postForm" class="space-y-3">
+          <div>
+            <label class="text-sm text-slate-600">Título</label>
+            <input id="title" type="text" class="mt-1 w-full rounded-2xl border-slate-200 focus:ring-2 focus:ring-indigo-500" placeholder="Ex.: Prefeitura anuncia novo plano" required />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-sm text-slate-600">Autor</label>
+              <input id="author" type="text" class="mt-1 w-full rounded-2xl border-slate-200 focus:ring-2 focus:ring-indigo-500" placeholder="Seu nome" />
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">Categoria</label>
+              <input id="category" type="text" class="mt-1 w-full rounded-2xl border-slate-200 focus:ring-2 focus:ring-indigo-500" placeholder="Cidade, Esportes, Tech..." />
+            </div>
+          </div>
+          <div>
+            <label class="text-sm text-slate-600">Conteúdo</label>
+            <textarea id="content" class="mt-1 w-full rounded-2xl border-slate-200 focus:ring-2 focus:ring-indigo-500" placeholder="Escreva aqui..." required></textarea>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <input id="pinned" type="checkbox" class="rounded" />
+              <label for="pinned" class="text-sm">Fixar no topo</label>
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700">Publicar</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="p-6 rounded-3xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white shadow-md">
+        <h3 class="text-2xl font-bold mb-2">Simulação de Banco</h3>
+        <p class="text-sm text-white/90 mb-4">Todos os dados ficam no <strong>LocalStorage</strong> do navegador. Para persistir/transferir, use <em>Exportar</em> e <em>Importar</em> JSON no topo (disponível após login).</p>
+        <ul class="space-y-2 text-sm list-disc list-inside">
+          <li>Qualquer pessoa publica.</li>
+          <li>Login dá acesso ao <em>Modo Inspetor</em>.</li>
+          <li>Editar/Excluir publicações no Inspetor.</li>
+        </ul>
+        <div class="mt-6 text-xs text-white/80">
+          <p>Senha padrão do admin: <code class="bg-white/20 px-2 py-0.5 rounded">admin123</code></p>
+          <p>Altere após login em <span class="underline">Configurações</span> &rarr; <span class="underline">Senha</span>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Filtros e busca -->
+  <section class="max-w-6xl mx-auto px-4 mt-8">
+    <div class="flex flex-col md:flex-row md:items-center gap-3">
+      <div class="relative flex-1">
+        <input id="search" type="search" placeholder="Buscar por título, autor ou conteúdo..." class="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-indigo-500" />
+        <div class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true"><i data-lucide="search"></i></div>
+      </div>
+      <select id="filterCategory" class="px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-indigo-500">
+        <option value="">Todas as categorias</option>
+      </select>
+      <select id="sortBy" class="px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-indigo-500">
+        <option value="newest">Mais recentes</option>
+        <option value="oldest">Mais antigas</option>
+        <option value="az">Título A→Z</option>
+      </select>
+    </div>
+  </section>
+
+  <!-- Lista de posts -->
+  <main class="max-w-6xl mx-auto px-4 mt-6 pb-20">
+    <div id="posts" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </main>
+
+  <!-- Inspector Drawer (aparece quando logado) -->
+  <aside id="inspector" class="fixed right-0 top-0 h-full w-[420px] max-w-[90vw] bg-white border-l border-slate-200 shadow-2xl translate-x-full transition-transform duration-300 overflow-y-auto">
+    <div class="p-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
+      <h3 class="text-lg font-semibold">Inspetor de Dados</h3>
+      <button id="closeInspector" class="p-2 rounded-xl hover:bg-slate-100" title="Fechar"><i data-lucide="x"></i></button>
+    </div>
+    <div class="p-4 space-y-6">
+      <section>
+        <h4 class="font-semibold mb-2">Publicações (<span id="countPosts">0</span>)</h4>
+        <div id="adminPosts" class="space-y-3"></div>
+      </section>
+      <section>
+        <details class="rounded-2xl border border-slate-200 p-3" open>
+          <summary class="cursor-pointer font-semibold">JSON bruto</summary>
+          <pre id="rawJson" class="mt-2 text-xs bg-slate-50 p-3 rounded-xl overflow-x-auto"></pre>
+        </details>
+      </section>
+      <section class="space-y-2">
+        <h4 class="font-semibold">Configurações</h4>
+        <div class="space-y-2">
+          <button id="clearAll" class="w-full px-4 py-2 rounded-xl border border-red-300 text-red-700 hover:bg-red-50">Apagar tudo</button>
+          <div class="grid grid-cols-1 gap-2">
+            <input id="newPass" type="password" placeholder="Nova senha admin" class="px-3 py-2 rounded-xl border border-slate-200" />
+            <button id="changePass" class="px-4 py-2 rounded-xl bg-slate-900 text-white">Atualizar senha</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Modal Login -->
+  <div id="loginModal" class="fixed inset-0 bg-black/40 items-center justify-center hidden">
+    <div class="bg-white rounded-3xl p-6 w-[420px] max-w-[94vw] shadow-xl">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-lg font-semibold">Entrar como Admin</h3>
+        <button id="closeLogin" class="p-2 rounded-xl hover:bg-slate-100"><i data-lucide="x"></i></button>
+      </div>
+      <p class="text-sm text-slate-600 mb-4">Digite a senha para acessar o Inspetor.</p>
+      <div class="space-y-3">
+        <input id="password" type="password" placeholder="Senha" class="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-indigo-500" />
+        <button id="doLogin" class="w-full px-4 py-3 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700">Entrar</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-200 py-10 text-center text-sm text-slate-500">
+    <div class="max-w-6xl mx-auto px-4">
+      <p>Projeto acadêmico — simulação de banco com LocalStorage. Hospedável no GitHub Pages.</p>
+    </div>
+  </footer>
+
+  <script>
+    // ==========================
+    // Utilitários
+    // ==========================
+    const LS_KEY = 'newsPortal.posts';
+    const LS_PASS = 'newsPortal.adminHash';
+    const DEFAULT_PASS = 'admin123';
+
+    // Hash SHA-256 (string -> hex)
+    async function sha256Hex(str) {
+      const enc = new TextEncoder().encode(str);
+      const digest = await crypto.subtle.digest('SHA-256', enc);
+      const view = new DataView(digest);
+      let hex = '';
+      for (let i = 0; i < view.byteLength; i++) {
+        const b = view.getUint8(i).toString(16).padStart(2, '0');
+        hex += b;
+      }
+      return hex;
+    }
+
+    function uid() {
+      return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
+
+    function nowISO() { return new Date().toISOString(); }
+
+    function readPosts() {
+      try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; }
+      catch { return []; }
+    }
+
+    function writePosts(posts) {
+      localStorage.setItem(LS_KEY, JSON.stringify(posts));
+    }
+
+    function categoriesFromPosts(posts) {
+      const set = new Set(posts.map(p => (p.category || '').trim()).filter(Boolean));
+      return Array.from(set).sort((a,b)=>a.localeCompare(b));
+    }
+
+    function formatDate(ts) {
+      try { return new Date(ts).toLocaleString(); } catch { return ts; }
+    }
+
+    function isAdmin() { return document.body.dataset.admin === '1'; }
+
+    async function ensureDefaultPassword() {
+      if (!localStorage.getItem(LS_PASS)) {
+        const h = await sha256Hex(DEFAULT_PASS);
+        localStorage.setItem(LS_PASS, h);
+      }
+    }
+
+    // ==========================
+    // Renderização
+    // ==========================
+    const postsGrid = document.getElementById('posts');
+    const filterCategory = document.getElementById('filterCategory');
+    const searchInput = document.getElementById('search');
+    const sortBy = document.getElementById('sortBy');
+
+    function renderFilters(posts) {
+      const cats = categoriesFromPosts(posts);
+      filterCategory.innerHTML = '<option value="">Todas as categorias</option>' + cats.map(c => `<option>${c}</option>`).join('');
+    }
+
+    function renderPosts() {
+      let posts = readPosts();
+      // Ordenação
+      const sort = sortBy.value;
+      if (sort === 'newest') posts.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
+      if (sort === 'oldest') posts.sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
+      if (sort === 'az') posts.sort((a,b)=>a.title.localeCompare(b.title));
+
+      // Fixados primeiro
+      posts.sort((a,b)=> (b.pinned?1:0) - (a.pinned?1:0));
+
+      const q = searchInput.value.trim().toLowerCase();
+      const cat = filterCategory.value.trim().toLowerCase();
+
+      const filtered = posts.filter(p => {
+        const inCat = !cat || (p.category || '').toLowerCase() === cat;
+        const t = (p.title + ' ' + (p.author||'') + ' ' + p.content).toLowerCase();
+        const inSearch = !q || t.includes(q);
+        return inCat && inSearch;
+      });
+
+      postsGrid.innerHTML = '';
+      if (!filtered.length) {
+        postsGrid.innerHTML = `<div class="col-span-full text-center text-slate-500">Nenhuma publicação encontrada.</div>`;
+        return;
+      }
+
+      for (const p of filtered) {
+        const card = document.createElement('article');
+        card.className = 'rounded-3xl bg-white border border-slate-200 shadow-sm p-4 flex flex-col';
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs px-2 py-1 rounded-full ${p.pinned ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${p.pinned ? 'Fixado' : (p.category || 'Geral')}</span>
+            <span class="text-xs text-slate-500">${formatDate(p.createdAt)}</span>
+          </div>
+          <h3 class="text-lg font-semibold">${escapeHtml(p.title)}</h3>
+          <p class="text-sm text-slate-600 mt-1">por ${escapeHtml(p.author || 'Anônimo')}</p>
+          <p class="text-sm mt-3 whitespace-pre-wrap">${escapeHtml(p.content)}</p>
+          ${isAdmin() ? `<div class="mt-4 flex items-center gap-2">
+            <button data-edit="${p.id}" class="px-3 py-1.5 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">Editar</button>
+            <button data-delete="${p.id}" class="px-3 py-1.5 rounded-xl border border-red-300 text-red-700 text-sm hover:bg-red-50">Excluir</button>
+          </div>` : ''}
+        `;
+        postsGrid.appendChild(card);
+      }
+
+      lucide.createIcons();
+    }
+
+    function escapeHtml(str='') {
+      return str
+        .replaceAll('&','&amp;')
+        .replaceAll('<','&lt;')
+        .replaceAll('>','&gt;')
+        .replaceAll('"','&quot;')
+        .replaceAll("'",'&#039;');
+    }
+
+    // ==========================
+    // Formulário de post
+    // ==========================
+    const form = document.getElementById('postForm');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = document.getElementById('title').value.trim();
+      const author = document.getElementById('author').value.trim();
+      const content = document.getElementById('content').value.trim();
+      const category = document.getElementById('category').value.trim();
+      const pinned = document.getElementById('pinned').checked;
+      if (!title || !content) return alert('Título e conteúdo são obrigatórios.');
+
+      const posts = readPosts();
+      const post = { id: uid(), title, author, content, category, pinned, createdAt: nowISO(), updatedAt: null };
+      posts.push(post);
+      writePosts(posts);
+      form.reset();
+      renderFilters(posts);
+      renderPosts();
+      adminRefresh();
+    });
+
+    // ==========================
+    // Login / Logout / Inspetor
+    // ==========================
+    const loginBtn = document.getElementById('loginBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const loginModal = document.getElementById('loginModal');
+    const closeLogin = document.getElementById('closeLogin');
+    const doLogin = document.getElementById('doLogin');
+    const passwordInput = document.getElementById('password');
+
+    const inspector = document.getElementById('inspector');
+    const closeInspector = document.getElementById('closeInspector');
+    const rawJson = document.getElementById('rawJson');
+    const adminPosts = document.getElementById('adminPosts');
+    const countPosts = document.getElementById('countPosts');
+
+    const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const clearAll = document.getElementById('clearAll');
+    const newPass = document.getElementById('newPass');
+    const changePass = document.getElementById('changePass');
+
+    loginBtn.addEventListener('click', () => {
+      loginModal.classList.remove('hidden');
+      loginModal.classList.add('flex');
+      passwordInput.value = '';
+      passwordInput.focus();
+    });
+    closeLogin.addEventListener('click', () => loginModal.classList.add('hidden'));
+
+    doLogin.addEventListener('click', async () => {
+      await ensureDefaultPassword();
+      const passHash = localStorage.getItem(LS_PASS);
+      const typedHash = await sha256Hex(passwordInput.value);
+      if (typedHash === passHash) {
+        document.body.dataset.admin = '1';
+        loginModal.classList.add('hidden');
+        loginBtn.classList.add('hidden');
+        logoutBtn.classList.remove('hidden');
+        exportBtn.classList.remove('hidden');
+        importBtn.classList.remove('hidden');
+        openInspector();
+        renderPosts();
+      } else {
+        alert('Senha incorreta.');
+      }
+    });
+
+    logoutBtn.addEventListener('click', () => {
+      document.body.dataset.admin = '0';
+      inspector.classList.add('translate-x-full');
+      loginBtn.classList.remove('hidden');
+      logoutBtn.classList.add('hidden');
+      exportBtn.classList.add('hidden');
+      importBtn.classList.add('hidden');
+      renderPosts();
+    });
+
+    function openInspector() {
+      adminRefresh();
+      inspector.classList.remove('translate-x-full');
+    }
+
+    closeInspector.addEventListener('click', () => inspector.classList.add('translate-x-full'));
+
+    function adminRefresh() {
+      const posts = readPosts();
+      countPosts.textContent = posts.length;
+      rawJson.textContent = JSON.stringify(posts, null, 2);
+      adminPosts.innerHTML = '';
+      for (const p of posts) {
+        const el = document.createElement('div');
+        el.className = 'rounded-2xl border border-slate-200 p-3';
+        el.innerHTML = `
+          <div class="flex items-center justify-between">
+            <div class="font-medium">${escapeHtml(p.title)}</div>
+            <span class="text-xs text-slate-500">${formatDate(p.createdAt)}</span>
+          </div>
+          <div class="text-xs text-slate-500">${escapeHtml(p.author || 'Anônimo')} • ${(p.category||'Geral')}</div>
+          <div class="mt-2 text-sm whitespace-pre-wrap">${escapeHtml(p.content)}</div>
+          <div class="mt-3 flex items-center gap-2">
+            <button data-a-edit="${p.id}" class="px-3 py-1.5 rounded-xl border border-slate-200 text-sm hover:bg-slate-50">Editar</button>
+            <button data-a-del="${p.id}" class="px-3 py-1.5 rounded-xl border border-red-300 text-red-700 text-sm hover:bg-red-50">Excluir</button>
+            <label class="ml-auto text-xs flex items-center gap-2"><input type="checkbox" data-a-pin="${p.id}" ${p.pinned?'checked':''}/> Fixado</label>
+          </div>
+        `;
+        adminPosts.appendChild(el);
+      }
+      lucide.createIcons();
+    }
+
+    // Eventos em cards (editar/excluir) — área pública (somente aparece se admin)
+    postsGrid.addEventListener('click', (e) => {
+      const delId = e.target.closest('button')?.dataset?.delete;
+      const editId = e.target.closest('button')?.dataset?.edit;
+      if (delId) { if (confirm('Excluir esta publicação?')) removePost(delId); }
+      if (editId) editPostPrompt(editId);
+    });
+
+    // Eventos no inspetor (editar/excluir/pin)
+    adminPosts.addEventListener('click', (e) => {
+      const delId = e.target.closest('button')?.dataset?.aDel;
+      const editId = e.target.closest('button')?.dataset?.aEdit;
+      if (delId) { if (confirm('Excluir esta publicação?')) removePost(delId); }
+      if (editId) editPostPrompt(editId);
+    });
+    adminPosts.addEventListener('change', (e) => {
+      const pinId = e.target?.dataset?.aPin;
+      if (pinId) togglePin(pinId, e.target.checked);
+    });
+
+    function removePost(id) {
+      const posts = readPosts().filter(p => p.id !== id);
+      writePosts(posts);
+      renderPosts();
+      adminRefresh();
+    }
+
+    function editPostPrompt(id) {
+      const posts = readPosts();
+      const idx = posts.findIndex(p => p.id === id);
+      if (idx < 0) return;
+      const p = posts[idx];
+      const newTitle = prompt('Novo título:', p.title);
+      if (newTitle === null) return; // cancel
+      const newContent = prompt('Novo conteúdo:', p.content);
+      if (newContent === null) return;
+      posts[idx] = { ...p, title: newTitle.trim() || p.title, content: newContent.trim() || p.content, updatedAt: nowISO() };
+      writePosts(posts);
+      renderPosts();
+      adminRefresh();
+    }
+
+    function togglePin(id, val) {
+      const posts = readPosts();
+      const idx = posts.findIndex(p => p.id === id);
+      if (idx < 0) return;
+      posts[idx].pinned = !!val;
+      writePosts(posts);
+      renderPosts();
+      adminRefresh();
+    }
+
+    // Exportar / Importar
+    exportBtn.addEventListener('click', () => {
+      const data = readPosts();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'news-portal-data.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    importBtn.addEventListener('click', async () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'application/json';
+      input.onchange = async () => {
+        const file = input.files[0];
+        if (!file) return;
+        const text = await file.text();
+        try {
+          const data = JSON.parse(text);
+          if (!Array.isArray(data)) throw new Error('Formato inválido');
+          writePosts(data);
+          renderFilters(data);
+          renderPosts();
+          adminRefresh();
+        } catch (e) { alert('Falha ao importar: ' + e.message); }
+      };
+      input.click();
+    });
+
+    // Limpar tudo
+    clearAll.addEventListener('click', () => {
+      if (!confirm('Apagar todas as publicações?')) return;
+      localStorage.removeItem(LS_KEY);
+      renderFilters([]);
+      renderPosts();
+      adminRefresh();
+    });
+
+    // Trocar senha
+    changePass.addEventListener('click', async () => {
+      const v = (newPass.value || '').trim();
+      if (v.length < 6) return alert('A senha deve ter ao menos 6 caracteres.');
+      const h = await sha256Hex(v);
+      localStorage.setItem(LS_PASS, h);
+      newPass.value = '';
+      alert('Senha atualizada!');
+    });
+
+    // Filtros e busca
+    [searchInput, filterCategory, sortBy].forEach(el => el.addEventListener('input', renderPosts));
+
+    // Inicialização
+    (async function init() {
+      await ensureDefaultPassword();
+      renderFilters(readPosts());
+      renderPosts();
+      lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
